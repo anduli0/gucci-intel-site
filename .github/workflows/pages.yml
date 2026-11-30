@@ -47,8 +47,9 @@ jobs:
       - name: Dispatch a fresh deploy run
         env:
           GH_TOKEN: ${{ github.token }}
-          NEXT: ${{ fromJSON(github.event.inputs.attempt || '0') + 1 }}
+          ATTEMPT: ${{ github.event.inputs.attempt || '0' }}
         run: |
+          NEXT=$((ATTEMPT + 1))
           sleep 60
           gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/dispatches" \
             -f ref=main -f "inputs[attempt]=${NEXT}"
