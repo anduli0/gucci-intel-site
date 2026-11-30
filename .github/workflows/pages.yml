@@ -5,12 +5,17 @@ name: deploy-pages
 on:
   push:
     branches: [main]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      attempt:
+        description: "Retry counter (set by the auto-retry job)"
+        default: "0"
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: pages
@@ -29,3 +34,22 @@ jobs:
           path: .
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # deploy-pages sometimes fails on a GitHub-side glitch ("Fetching artifact
+  # metadata failed", 2026-11-29 and 2026-12-01) while the upload succeeded, and
+  # the live site then stays on the previous day. Re-running the same run hits a
+  # duplicate-artifact error, so start a NEW run instead, up to 3 times.
+  retry:
+    needs: deploy
+    if: failure() && fromJSON(github.event.inputs.attempt || '0') < 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch a fresh deploy run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT: ${{ fromJSON(github.event.inputs.attempt || '0') + 1 }}
+        run: |
+          sleep 60
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/pages.yml/dispatches" \
+            -f ref=main -f "inputs[attempt]=${NEXT}"
+          echo "dispatched deploy retry ${NEXT}/3"
